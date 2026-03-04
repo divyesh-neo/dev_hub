@@ -1,4 +1,6 @@
 #!/bin/bash
+# echo 'export PATH=$HOME/python312/bin:$PATH' >> ~/.bashrc
+# echo 'export LD_LIBRARY_PATH=$HOME/python312/lib:$LD_LIBRARY_PATH' >> ~/.bashrc
 
 EXECUTABLE_NAME="hft_engine"
 BUILD_TYPE="Debug"
@@ -39,6 +41,13 @@ elif [ "$1" == "--perf" ]; then
     if [ -f "$EXECUTABLE_NAME" ]; then
         echo "Running $EXECUTABLE_NAME with performance profiling"
         perf record -e cache-misses,cache-references,LLC-load-misses,LLC-store-misses  ./"$EXECUTABLE_NAME"
+    else
+        echo "Executable '$EXECUTABLE_NAME' not found."
+    fi
+elif [ "$1" == "--gdb" ]; then
+    if [ -f "$EXECUTABLE_NAME" ]; then
+        echo "Running $EXECUTABLE_NAME with gdb"
+        gdb ./"$EXECUTABLE_NAME"
     else
         echo "Executable '$EXECUTABLE_NAME' not found."
     fi

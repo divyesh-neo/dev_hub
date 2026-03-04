@@ -280,27 +280,110 @@ static int32_t cpp_on_add(
     Py_DECREF(api_capsule);
 
     // Parse params bytes into a Python dict
-    // Try JSON first, fall back to raw bytes
+    // Strategy: 
+    //   1. Try JSON first (if frontend sends JSON)
+    //   2. If JSON fails, pass raw bytes to Python and let the strategy's
+    //      parse_params() classmethod handle binary parsing
+    //   3. Final fallback: pass raw bytes dict
     PyObject* params_dict = nullptr;
     if (params && params_len > 0) {
-        // Try to parse as JSON
+        // Try JSON first
+        bool json_ok = false;
         PyObject* json_mod = PyImport_ImportModule("json");
         if (json_mod) {
-            PyObject* json_str = PyUnicode_DecodeUTF8((const char*)params, params_len, "replace");
+            PyObject* json_str = PyUnicode_DecodeUTF8((const char*)params, params_len, "strict");
             if (json_str) {
                 params_dict = PyObject_CallMethod(json_mod, "loads", "O", json_str);
-                if (!params_dict) {
+                if (params_dict) {
+                    json_ok = true;
+                } else {
                     PyErr_Clear();
                 }
                 Py_DECREF(json_str);
+            } else {
+                PyErr_Clear();
             }
             Py_DECREF(json_mod);
         }
-        // If JSON parse failed, create dict with raw bytes
-        if (!params_dict) {
-            params_dict = PyDict_New();
-            PyDict_SetItemString(params_dict, "raw",
-                PyBytes_FromStringAndSize((const char*)params, params_len));
+
+        // JSON failed → binary struct. Call strategy's parse_binary_params()
+        // or use the PARAMS_LAYOUT class variable to parse automatically
+        if (!json_ok) {
+            // First, check if strategy class has PARAMS_LAYOUT 
+            // Format: list of (name, type_char) tuples
+            // type_char: 'I' = uint32, 'i' = int32, 'Q' = uint64, 'q' = int64,
+            //            'B' = uint8, 'b' = int8, '?' = bool (1 byte)
+            PyObject* layout = PyObject_GetAttrString(inst->instance, "PARAMS_LAYOUT");
+            if (layout && PyList_Check(layout)) {
+                params_dict = PyDict_New();
+                size_t offset = 0;
+                Py_ssize_t n = PyList_Size(layout);
+                
+                for (Py_ssize_t i = 0; i < n && offset < params_len; i++) {
+                    PyObject* item = PyList_GetItem(layout, i);  // borrowed
+                    if (!item || !PyTuple_Check(item) || PyTuple_Size(item) < 2) continue;
+                    
+                    PyObject* py_name = PyTuple_GetItem(item, 0);
+                    PyObject* py_type = PyTuple_GetItem(item, 1);
+                    const char* name = PyUnicode_AsUTF8(py_name);
+                    const char* type = PyUnicode_AsUTF8(py_type);
+                    if (!name || !type) continue;
+                    
+                    PyObject* value = nullptr;
+                    
+                    if (type[0] == 'I' && offset + 4 <= params_len) {
+                        uint32_t v; memcpy(&v, params + offset, 4);
+                        value = PyLong_FromUnsignedLong(v);
+                        offset += 4;
+                    } else if (type[0] == 'i' && offset + 4 <= params_len) {
+                        int32_t v; memcpy(&v, params + offset, 4);
+                        value = PyLong_FromLong(v);
+                        offset += 4;
+                    } else if (type[0] == 'Q' && offset + 8 <= params_len) {
+                        uint64_t v; memcpy(&v, params + offset, 8);
+                        value = PyLong_FromUnsignedLongLong(v);
+                        offset += 8;
+                    } else if (type[0] == 'q' && offset + 8 <= params_len) {
+                        int64_t v; memcpy(&v, params + offset, 8);
+                        value = PyLong_FromLongLong(v);
+                        offset += 8;
+                    } else if (type[0] == 'H' && offset + 2 <= params_len) {
+                        uint16_t v; memcpy(&v, params + offset, 2);
+                        value = PyLong_FromUnsignedLong(v);
+                        offset += 2;
+                    } else if (type[0] == 'h' && offset + 2 <= params_len) {
+                        int16_t v; memcpy(&v, params + offset, 2);
+                        value = PyLong_FromLong(v);
+                        offset += 2;
+                    } else if (type[0] == 'B' && offset + 1 <= params_len) {
+                        uint8_t v = params[offset];
+                        value = PyLong_FromUnsignedLong(v);
+                        offset += 1;
+                    } else if (type[0] == 'b' && offset + 1 <= params_len) {
+                        int8_t v = (int8_t)params[offset];
+                        value = PyLong_FromLong(v);
+                        offset += 1;
+                    } else if (type[0] == '?' && offset + 1 <= params_len) {
+                        bool v = params[offset] != 0;
+                        value = PyBool_FromLong(v);
+                        offset += 1;
+                    }
+                    
+                    if (value) {
+                        PyDict_SetItemString(params_dict, name, value);
+                        Py_DECREF(value);
+                    }
+                }
+                Py_DECREF(layout);
+            } else {
+                if (layout) Py_DECREF(layout);
+                PyErr_Clear();
+                
+                // No PARAMS_LAYOUT — pass raw bytes so strategy can parse itself
+                params_dict = PyDict_New();
+                PyDict_SetItemString(params_dict, "raw",
+                    PyBytes_FromStringAndSize((const char*)params, params_len));
+            }
         }
     } else {
         params_dict = PyDict_New();
@@ -346,20 +429,74 @@ static int32_t cpp_on_edit(
     PyStrategyInstance* inst = get_instance(handle);
     if (!inst || !inst->instance) return -1;
 
+    // Reuse the same parsing logic as on_add
     PyObject* params_dict = nullptr;
     if (params && params_len > 0) {
+        // Try JSON first
+        bool json_ok = false;
         PyObject* json_mod = PyImport_ImportModule("json");
         if (json_mod) {
-            PyObject* json_str = PyUnicode_DecodeUTF8((const char*)params, params_len, "replace");
+            PyObject* json_str = PyUnicode_DecodeUTF8((const char*)params, params_len, "strict");
             if (json_str) {
                 params_dict = PyObject_CallMethod(json_mod, "loads", "O", json_str);
-                if (!params_dict) PyErr_Clear();
+                if (params_dict) {
+                    json_ok = true;
+                } else {
+                    PyErr_Clear();
+                }
                 Py_DECREF(json_str);
+            } else {
+                PyErr_Clear();
             }
             Py_DECREF(json_mod);
         }
-        if (!params_dict) {
-            params_dict = PyDict_New();
+        
+        if (!json_ok) {
+            // Binary → use PARAMS_LAYOUT
+            PyObject* layout = PyObject_GetAttrString(inst->instance, "PARAMS_LAYOUT");
+            if (layout && PyList_Check(layout)) {
+                params_dict = PyDict_New();
+                size_t offset = 0;
+                Py_ssize_t n = PyList_Size(layout);
+                
+                for (Py_ssize_t i = 0; i < n && offset < params_len; i++) {
+                    PyObject* item = PyList_GetItem(layout, i);
+                    if (!item || !PyTuple_Check(item) || PyTuple_Size(item) < 2) continue;
+                    
+                    const char* name = PyUnicode_AsUTF8(PyTuple_GetItem(item, 0));
+                    const char* type = PyUnicode_AsUTF8(PyTuple_GetItem(item, 1));
+                    if (!name || !type) continue;
+                    
+                    PyObject* value = nullptr;
+                    if (type[0] == 'I' && offset + 4 <= params_len) {
+                        uint32_t v; memcpy(&v, params + offset, 4); value = PyLong_FromUnsignedLong(v); offset += 4;
+                    } else if (type[0] == 'i' && offset + 4 <= params_len) {
+                        int32_t v; memcpy(&v, params + offset, 4); value = PyLong_FromLong(v); offset += 4;
+                    } else if (type[0] == 'Q' && offset + 8 <= params_len) {
+                        uint64_t v; memcpy(&v, params + offset, 8); value = PyLong_FromUnsignedLongLong(v); offset += 8;
+                    } else if (type[0] == 'q' && offset + 8 <= params_len) {
+                        int64_t v; memcpy(&v, params + offset, 8); value = PyLong_FromLongLong(v); offset += 8;
+                    } else if (type[0] == 'H' && offset + 2 <= params_len) {
+                        uint16_t v; memcpy(&v, params + offset, 2); value = PyLong_FromUnsignedLong(v); offset += 2;
+                    } else if (type[0] == 'h' && offset + 2 <= params_len) {
+                        int16_t v; memcpy(&v, params + offset, 2); value = PyLong_FromLong(v); offset += 2;
+                    } else if (type[0] == 'B' && offset + 1 <= params_len) {
+                        value = PyLong_FromUnsignedLong(params[offset]); offset += 1;
+                    } else if (type[0] == 'b' && offset + 1 <= params_len) {
+                        value = PyLong_FromLong((int8_t)params[offset]); offset += 1;
+                    } else if (type[0] == '?' && offset + 1 <= params_len) {
+                        value = PyBool_FromLong(params[offset] != 0); offset += 1;
+                    }
+                    if (value) { PyDict_SetItemString(params_dict, name, value); Py_DECREF(value); }
+                }
+                Py_DECREF(layout);
+            } else {
+                if (layout) Py_DECREF(layout);
+                PyErr_Clear();
+                params_dict = PyDict_New();
+                PyDict_SetItemString(params_dict, "raw",
+                    PyBytes_FromStringAndSize((const char*)params, params_len));
+            }
         }
     } else {
         params_dict = PyDict_New();

@@ -57,7 +57,7 @@ bin/strategies/conrev_ioc_native.so	Working .so
 Summary of your working multicast setup:
 Setting Value
 Interface eth0
-Local IP  10.0.2.207
+Local IP  10.180.5.5
 Multicast Group 239.1.1.1
 Port 5000
 Protocol UDP
@@ -72,3 +72,18 @@ You can now use any port in the UDP range (1024–65535) for your app — just m
 python3 compile_python_strategy.py <strategy.py> <output.so> --type-id N
 
 python3 compile_python_strategy.py sdk/examples/conrev_ioc_strategy.py ./strategies/conrev_ioc.so --type-id 1
+
+Fut Token: 51929
+Call Token: 126611
+Put Token: 126612
+Strike Price: 130000
+Max Lots: 400 
+SO: 400
+Spread Threshold: -10000
+Is Conversion? (y/n): y
+
+
+
+HANDLE PLATFORM ORDER MANAGAMERN 
+
+CONSERVATIVE ORDER STATEMANAGEMENTs

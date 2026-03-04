@@ -4,8 +4,10 @@ project(HFTEngine)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-set(PYTHON_INCLUDE_DIR "/usr/include/python3.12")
-set(PYTHON_LIBRARY_DIR "/usr/lib/x86_64-linux-gnu")
+# set(PYTHON_INCLUDE_DIR "/usr/include/python3.12")
+# set(PYTHON_LIBRARY_DIR "/usr/lib/x86_64-linux-gnu")
+set(PYTHON_ROOT $ENV{HOME}/python312)
+
 
 file(GLOB_RECURSE SOURCES 
     "src/*.cpp"
@@ -24,18 +26,19 @@ set(QUILL_INCLUDE_DIR /usr/local/include)
 set(HIREDIS_INCLUDE_DIR /usr/include)
 set(HIREDIS_LIBRARY_DIR /usr/lib64)
 
+
 target_include_directories(hft_engine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${PostgreSQL_INCLUDE_DIR}
     ${QUILL_INCLUDE_DIR}
     ${HIREDIS_INCLUDE_DIR}
-    ${PYTHON_INCLUDE_DIR}
+    ${PYTHON_ROOT}/include/python3.12
 )
 
 target_link_directories(hft_engine PRIVATE
     ${PostgreSQL_LIBRARY_DIR}
     ${HIREDIS_LIBRARY_DIR}
-    ${PYTHON_LIBRARY_DIR}
+    ${PYTHON_ROOT}/lib
 )
 
 target_link_libraries(hft_engine PRIVATE
@@ -44,7 +47,6 @@ target_link_libraries(hft_engine PRIVATE
     pthread
     rt
     dl
-    # Force python to be linked even if main binary doesn't call it directly
     -Wl,--no-as-needed
     python3.12
     -Wl,--as-needed

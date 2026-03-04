@@ -1505,8 +1505,8 @@ void HFTStrategyEngine::run()
                         continue; // Drop malformed packets
                     }
 
-                    std::cout<<data.token<<" , "<<data.seqno<<" , "<<data.internal_seqno<<" , "<<static_cast<int>(data.msg_type)<<" , "<<static_cast<int>(data.stream_id)<<std::endl;
-                    std::cout<<orderbook.size()<<std::endl;
+                    // std::cout<<data.token<<" , "<<data.seqno<<" , "<<data.internal_seqno<<" , "<<static_cast<int>(data.msg_type)<<" , "<<static_cast<int>(data.stream_id)<<std::endl;
+                    // std::cout<<orderbook.size()<<std::endl;
 
                     TimePoint &last = stream_to_sequence[data.stream_id].last_time;
                     uint32_t &last_seq = stream_to_sequence[data.stream_id].seq_no;
@@ -1557,8 +1557,24 @@ void HFTStrategyEngine::run()
                     stored.stream_id = data.stream_id;
                     stored.last_traded_price = data.last_traded_price;
                     stored.start_time = data.timestamp;
+// Fut Token: 51929
+// Call Token: 126611
+// Put Token: 126612
 
                     auto portfolio_it = token_to_portfolios.find(data.token);
+                    if(data.token== 59315 || data.token== 92629 || data.token== 92638)
+                    {
+                        std::cout<<"Coming data\n";
+                        std::cout<<token_to_portfolios.size()<<std::endl;
+                        if(portfolio_it==token_to_portfolios.end())
+                        {
+                            // std::cout<<"**********ERRROR\n";
+                        }
+                        else
+                        {
+                            std::cout<<"**********SUCCESS\n";
+                        }
+                    }
 
                     if (portfolio_it != token_to_portfolios.end()) [[likely]]
                     {
