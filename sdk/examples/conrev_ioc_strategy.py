@@ -210,7 +210,7 @@ class ConRevIOCStrategy(StrategyAPI):
 
     def on_market_event(self, market: MarketData):
         """Process market data and identify opportunities"""
-        print(f"Received market data: token={market.token}  (PYTHON)")
+        # print(f"Received market data: token={market.token}  (PYTHON)")
         if not self.active:
             return
         
@@ -232,11 +232,11 @@ class ConRevIOCStrategy(StrategyAPI):
             return
         
         spread = self._compute_opportunity()
-        self.log(f"OPPORTUNITY: spread={spread} (threshold={self.params.spread_threshold})")
+        # self.log(f"OPPORTUNITY: spread={spread} (threshold={self.params.spread_threshold})")
         if spread is None or spread < self.params.spread_threshold:
             return
         
-        self.log(f"OPPORTUNITY: spread={spread} (threshold={self.params.spread_threshold})")
+        # self.log(f"OPPORTUNITY: spread={spread} (threshold={self.params.spread_threshold})")
         
         qty = self.params.max_lots - self.traded_qty
         
@@ -269,7 +269,7 @@ class ConRevIOCStrategy(StrategyAPI):
             self.log(f"Order cancelled/rejected: token={update.token} state={update.state}")
 
     def _compute_opportunity(self) -> Optional[int]:
-        print("Computing opportunity (Python)")
+        # print("Computing opportunity (Python)")
         """Compute spread and determine if opportunity exists"""
         if not all([self.fut_market, self.call_market, self.put_market]):
             return None

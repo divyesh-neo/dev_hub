@@ -1562,19 +1562,19 @@ void HFTStrategyEngine::run()
 // Put Token: 126612
 
                     auto portfolio_it = token_to_portfolios.find(data.token);
-                    if(data.token== 59315 || data.token== 92629 || data.token== 92638)
-                    {
-                        std::cout<<"Coming data\n";
-                        std::cout<<token_to_portfolios.size()<<std::endl;
-                        if(portfolio_it==token_to_portfolios.end())
-                        {
-                            // std::cout<<"**********ERRROR\n";
-                        }
-                        else
-                        {
-                            std::cout<<"**********SUCCESS\n";
-                        }
-                    }
+                    // if(data.token== 59315 || data.token== 92629 || data.token== 92638)
+                    // {
+                    //     std::cout<<"Coming data\n";
+                    //     std::cout<<token_to_portfolios.size()<<std::endl;
+                    //     if(portfolio_it==token_to_portfolios.end())
+                    //     {
+                    //         // std::cout<<"**********ERRROR\n";
+                    //     }
+                    //     else
+                    //     {
+                    //         std::cout<<"**********SUCCESS\n";
+                    //     }
+                    // }
 
                     if (portfolio_it != token_to_portfolios.end()) [[likely]]
                     {
@@ -1599,7 +1599,7 @@ void HFTStrategyEngine::run()
                             ev.start_time = data.timestamp;
                             ev.event_time = st;
                             
-                            std::cout<<"Executing market event callback for portfolio id :" << portfolio_id << std::endl;
+                            // std::cout<<"Executing market event callback for portfolio id :" << portfolio_id << std::endl;
                             // HOT PATH: Direct function pointer call to .so
                             slot.fn_table.on_market_event(
                                 slot.strategy_handle,

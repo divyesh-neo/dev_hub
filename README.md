@@ -71,7 +71,7 @@ You can now use any port in the UDP range (1024–65535) for your app — just m
 
 python3 compile_python_strategy.py <strategy.py> <output.so> --type-id N
 
-python3 compile_python_strategy.py sdk/examples/conrev_ioc_strategy.py ./strategies/conrev_ioc.so --type-id 1
+python3 compile_python_strategy.py sdk/examples/conrev_ioc_strategy.py ./bin/strategies/conrev_ioc.so --type-id 1
 
 Fut Token: 51929
 Call Token: 126611
