@@ -885,10 +885,10 @@ inline void handleShmMessage(const ShmMessage &msg, redisContext *ctx, LogQueue 
 
         redisReply *reply = (redisReply *)redisCommand(ctx,
                                                        "HMSET %s oms_order_id %u token %u side %d portfolio_id %u "
-                                                       "fill_price_sum %u fill_qty_sum %u required_qty %u "
+                                                       "last_fill_price %u fill_qty_sum %u ordered_qty %u "
                                                        "exchange_order_id %lu exchange_modified_time %lu order_state %d",
                                                        key.c_str(), s.oms_order_id, s.token, (int)s.side, s.portfolio_id,
-                                                       s.fill_price_sum, s.fill_qty_sum, s.required_qty,
+                                                       s.last_fill_price, s.fill_qty_sum, s.ordered_qty,
                                                        s.exchange_order_id, s.exchange_modified_time, (int)s.order_state);
 
         if (!reply || reply->type == REDIS_REPLY_ERROR)
@@ -906,7 +906,7 @@ inline void handleShmMessage(const ShmMessage &msg, redisContext *ctx, LogQueue 
                 redisCommand(ctx,
                              "HMSET %s oms_order_id %u portfolio_id %u fill_qty %u fill_price %u "
                              "exchange_order_id %lu timestamp %lu partial_fill %d",
-                             trade_key.c_str(), s.oms_order_id, s.portfolio_id, s.fill_qty_sum, s.fill_price_sum,
+                             trade_key.c_str(), s.oms_order_id, s.portfolio_id, s.fill_qty_sum, s.last_fill_price,
                              s.exchange_order_id, s.exchange_modified_time,
                              (s.order_state == OrderState::PartialFill) ? 1 : 0);
 
@@ -2245,12 +2245,12 @@ inline void recover_strategy_leg_data(const char *host, int port,
                     s.side = static_cast<OrderSide>(std::stoi(value));
                 else if (field == "portfolio_id")
                     s.portfolio_id = std::stoi(value);
-                else if (field == "fill_price_sum")
-                    s.fill_price_sum = std::stoul(value);
+                else if (field == "last_fill_price")
+                    s.last_fill_price = std::stoul(value);
                 else if (field == "fill_qty_sum")
                     s.fill_qty_sum = std::stoul(value);
-                else if (field == "required_qty")
-                    s.required_qty = std::stoul(value);
+                else if (field == "ordered_qty")
+                    s.ordered_qty = std::stoul(value);
                 else if (field == "exchange_order_id")
                     s.exchange_order_id = std::stoul(value);
                 else if (field == "exchange_modified_time")

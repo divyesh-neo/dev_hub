@@ -54,10 +54,6 @@ HFTStrategyEngine::HFTStrategyEngine(const Config &cfg)
     last_market_event_time = Clock::now();
     redis_db_shm_q = create_or_attach_shm<DBQueue>(config.shm_db_name.c_str(), true);
 
-    // for (int i = 0; i < MAX_PORTFOLIOS; i++)
-    // {
-    //     portfolio_initialized[i] = false;
-    // }
 
     for (int i = 0; i < MAX_PORTFOLIOS; i++)
     {
@@ -80,7 +76,6 @@ HFTStrategyEngine::~HFTStrategyEngine()
 
 void HFTStrategyEngine::setup_platform_api()
 {
-    // s_platform_api.place_new_order_single_leg = api_place_new_order_single_leg;
     s_platform_api.place_new_order_multi_leg = api_place_new_order_multi_leg;
     s_platform_api.place_modify_order = api_place_modify_order;
     s_platform_api.place_cancel_order = api_place_cancel_order;
@@ -441,9 +436,9 @@ void HFTStrategyEngine::run()
                                 .token = token,
                                 .side = side,
                                 .portfolio_id = portfolio_id,
-                                .fill_price_sum = 0,
+                                .last_fill_price = 0,
                                 .fill_qty_sum = 0,
-                                .required_qty = msg.ack.legs[leg_idx].qty,
+                                .ordered_qty = msg.ack.legs[leg_idx].qty,
                                 .oms_order_id = msg.ack.legs[leg_idx].oms_order_id,
                                 .order_state = OrderState::NewOms};
 
@@ -505,9 +500,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -526,7 +521,7 @@ void HFTStrategyEngine::run()
                         uint32_t oms_order_id = msg.modify.oms_order_id;
 
                         old_oms_to_leg[oms_order_id] = oms_to_leg[oms_order_id];
-                        oms_to_leg[oms_order_id].required_qty = msg.modify.new_leg.qty;
+                        oms_to_leg[oms_order_id].ordered_qty = msg.modify.new_leg.qty;
                         oms_to_leg[oms_order_id].ordered_price = msg.modify.new_leg.price;
                         oms_to_leg[oms_order_id].order_state = OrderState::ModifyOms;
 
@@ -585,9 +580,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -613,7 +608,7 @@ void HFTStrategyEngine::run()
                         leg.order_state = OrderState::Fill;
 
                         leg.fill_qty_sum += fill_qty;
-                        leg.fill_price_sum += msg.update.fill_price;
+                        leg.last_fill_price = msg.update.fill_price;
                         leg.exchange_modified_time = timestamp;
 
                         const uint16_t portfolio_id = leg.portfolio_id;
@@ -625,7 +620,7 @@ void HFTStrategyEngine::run()
 
                         LOG_FILE(module, "oms order id: " + std::to_string(leg.oms_order_id));
                         LOG_FILE(module, "exchange time: " + std::to_string(leg.exchange_modified_time));
-                        LOG_FILE(module, "Fill received: Qty=" + std::to_string(fill_qty) + ", OMS ID= " + std::to_string(oms_order_id) + ", required qty :" + std::to_string(leg.required_qty));
+                        LOG_FILE(module, "Fill received: Qty=" + std::to_string(fill_qty) + ", OMS ID= " + std::to_string(oms_order_id) + ", required qty :" + std::to_string(leg.ordered_qty));
                         LOG_FILE(module, "Fill received: fill qty sum=" + std::to_string(leg.fill_qty_sum));
 
                         // int32_t leg_id = -1;
@@ -669,9 +664,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -698,7 +693,7 @@ void HFTStrategyEngine::run()
                         leg.order_state = OrderState::Fill;
 
                         leg.fill_qty_sum += fill_qty;
-                        leg.fill_price_sum += msg.update.fill_price;
+                        leg.last_fill_price += msg.update.fill_price;
                         leg.exchange_modified_time = timestamp;
 
                         const uint16_t portfolio_id = leg.portfolio_id;
@@ -709,7 +704,7 @@ void HFTStrategyEngine::run()
                         // Portfolio &strat = portfolios[portfolio_id];
 
                         LOG_FILE(module, "oms order id: " + std::to_string(leg.oms_order_id));
-                        LOG_FILE(module, "Fill received: Qty=" + std::to_string(fill_qty) + ", OMS ID= " + std::to_string(oms_order_id) + ", required qty :" + std::to_string(leg.required_qty));
+                        LOG_FILE(module, "Fill received: Qty=" + std::to_string(fill_qty) + ", OMS ID= " + std::to_string(oms_order_id) + ", required qty :" + std::to_string(leg.ordered_qty));
                         LOG_FILE(module, "Fill received: fill qty sum=" + std::to_string(leg.fill_qty_sum));
 
                         int32_t leg_id = -1;
@@ -735,9 +730,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -763,7 +758,7 @@ void HFTStrategyEngine::run()
                         StrategyLegData &leg = oms_to_leg[oms_order_id];
                         leg.order_state = OrderState::PartialFill;
                         leg.fill_qty_sum += fill_qty;
-                        leg.fill_price_sum += msg.update.fill_price;
+                        leg.last_fill_price += msg.update.fill_price;
                         leg.exchange_modified_time = timestamp;
 
                         const uint16_t portfolio_id = leg.portfolio_id;
@@ -771,7 +766,7 @@ void HFTStrategyEngine::run()
                         // Portfolio &strat = portfolios[portfolio_id];
 
                         // int32_t leg_id = -1;
-                        // handlePartialFill(strat, leg.oms_order_id, fill_qty, msg.update.fill_price, leg.required_qty, leg_id, *order_manager, st, orderbook);
+                        // handlePartialFill(strat, leg.oms_order_id, fill_qty, msg.update.fill_price, leg.ordered_qty, leg_id, *order_manager, st, orderbook);
 
                         // trade_logger.log(module.c_str(), leg.token, static_cast<int>(leg.side), static_cast<int>(strat.kind), portfolio_id, oms_order_id, msg.update.exchange_order_id, leg_id, fill_qty, msg.update.fill_price, msg.update.timestamp);
 
@@ -814,9 +809,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -842,7 +837,7 @@ void HFTStrategyEngine::run()
                         StrategyLegData &leg = oms_to_leg[oms_order_id];
                         leg.order_state = OrderState::PartialFill;
                         leg.fill_qty_sum += fill_qty;
-                        leg.fill_price_sum += msg.update.fill_price;
+                        leg.last_fill_price += msg.update.fill_price;
                         leg.exchange_modified_time = timestamp;
 
                         const uint16_t portfolio_id = leg.portfolio_id;
@@ -879,7 +874,7 @@ void HFTStrategyEngine::run()
 
                         // // LOG_COUT("reject came for this pf id:" << portfolio_id);
 
-                        // handleReject(strat, leg.oms_order_id, leg.required_qty, leg.fill_qty_sum);
+                        // handleReject(strat, leg.oms_order_id, leg.ordered_qty, leg.fill_qty_sum);
 
                         // if (isStrategyComplete(strat)) [[unlikely]]
                         // {
@@ -917,9 +912,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -946,7 +941,7 @@ void HFTStrategyEngine::run()
 
                         // Portfolio &strat = portfolios[portfolio_id];
 
-                        // handleCancel(strat, oms_order_id, leg.required_qty, leg.fill_qty_sum, *order_manager, st);
+                        // handleCancel(strat, oms_order_id, leg.ordered_qty, leg.fill_qty_sum, *order_manager, st);
 
                         // if (isStrategyComplete(strat)) [[unlikely]]
                         // {
@@ -981,9 +976,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -1045,9 +1040,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -1067,11 +1062,11 @@ void HFTStrategyEngine::run()
                         const uint32_t oms_order_id = msg.reject.oms_order_id;
                         // LOG_COUT("ModifyReject oms id:" + std::to_string(oms_order_id));
                         StrategyLegData &leg = oms_to_leg[oms_order_id];
-                        oms_to_leg[oms_order_id].required_qty = old_oms_to_leg[oms_order_id].required_qty;
+                        oms_to_leg[oms_order_id].ordered_qty = old_oms_to_leg[oms_order_id].ordered_qty;
                         const uint16_t portfolio_id = leg.portfolio_id;
                         // Portfolio &strat = portfolios[portfolio_id];
 
-                        // handleModifyReject(strat, leg.oms_order_id, leg.required_qty);
+                        // handleModifyReject(strat, leg.oms_order_id, leg.ordered_qty);
 
                         // if (isStrategyComplete(strat)) [[unlikely]]
                         // {
@@ -1109,9 +1104,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -1133,7 +1128,7 @@ void HFTStrategyEngine::run()
                         const uint16_t portfolio_id = leg.portfolio_id;
                         // Portfolio &strat = portfolios[portfolio_id];
 
-                        // handleCancelReject(strat, leg.oms_order_id, leg.required_qty);
+                        // handleCancelReject(strat, leg.oms_order_id, leg.ordered_qty);
 
                         // if (isStrategyComplete(strat)) [[unlikely]]
                         // {
@@ -1172,9 +1167,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -1197,7 +1192,7 @@ void HFTStrategyEngine::run()
                         // const uint16_t portfolio_id = leg.portfolio_id;
 
                         // Portfolio &strat = portfolios[portfolio_id];
-                        // handleRequestFailed(strat, leg.oms_order_id, leg.required_qty, leg.fill_qty_sum, *order_manager, st);
+                        // handleRequestFailed(strat, leg.oms_order_id, leg.ordered_qty, leg.fill_qty_sum, *order_manager, st);
 
                         // if (isStrategyComplete(strat)) [[unlikely]]
                         // {
@@ -1272,9 +1267,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -1296,7 +1291,7 @@ void HFTStrategyEngine::run()
                         LOG_LIVE(module, "RmsReject oms id in Modify Failed oms id sending stop strategy:" + std::to_string(oms_order_id));
 
                         StrategyLegData &leg = oms_to_leg[oms_order_id];
-                        oms_to_leg[oms_order_id].required_qty = old_oms_to_leg[oms_order_id].required_qty;
+                        oms_to_leg[oms_order_id].ordered_qty = old_oms_to_leg[oms_order_id].ordered_qty;
                         const uint16_t portfolio_id = leg.portfolio_id;
                         // Portfolio &strat = portfolios[portfolio_id];
                         // strat.stop_requested = true; // [[IMPORTANT STOPPING STRATEGY]]
@@ -1329,7 +1324,7 @@ void HFTStrategyEngine::run()
                         // CHANGING MODIFY FAILED TO STOP STRATEGY
                         ///////////////////////////
 
-                        // handleModifyReject(strat, leg.oms_order_id, leg.required_qty);
+                        // handleModifyReject(strat, leg.oms_order_id, leg.ordered_qty);
 
                         // if (isStrategyComplete(strat)) [[unlikely]]
                         // {
@@ -1367,9 +1362,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -1396,7 +1391,7 @@ void HFTStrategyEngine::run()
 
                         // strat.stop_requested = true; // [[IMPORTANT STOPPING STRATEGY]]
                         // strat.stop_reason = UpdateReason::RMSReject;
-                        // handleCancelReject(strat, leg.oms_order_id, leg.required_qty);
+                        // handleCancelReject(strat, leg.oms_order_id, leg.ordered_qty);
 
                         // if (isStrategyComplete(strat)) [[unlikely]]
                         // {
@@ -1433,9 +1428,9 @@ void HFTStrategyEngine::run()
                             upd.side = (uint8_t)leg.side;
                             upd.state = leg.order_state;
                             upd.ordered_price = leg.ordered_price;
-                            upd.ordered_qty = leg.required_qty;
+                            upd.ordered_qty = leg.ordered_qty;
                             upd.filled_qty = leg.fill_qty_sum;
-                            upd.avg_fill_price = leg.fill_qty_sum > 0 ? leg.fill_price_sum / leg.fill_qty_sum : 0;
+                            upd.last_fill_price = leg.last_fill_price;
 
                             slot.fn_table.on_order_update(
                                 slot.strategy_handle,
@@ -2980,9 +2975,9 @@ void HFTStrategyEngine::handle_frontend_event()
 //                 std::cout << "  Token: " << leg.token << "\n";
 //                 std::cout << "  Side: " << static_cast<int>(leg.side) << "\n";
 //                 std::cout << "  Portfolio ID: " << leg.portfolio_id << "\n";
-//                 std::cout << "  Fill Price Sum: " << leg.fill_price_sum << "\n";
+//                 std::cout << "  Fill Price Sum: " << leg.last_fill_price << "\n";
 //                 std::cout << "  Fill Qty Sum: " << leg.fill_qty_sum << "\n";
-//                 std::cout << "  Required Qty: " << leg.required_qty << "\n";
+//                 std::cout << "  Required Qty: " << leg.ordered_qty << "\n";
 //                 std::cout << "  OMS Order ID: " << leg.oms_order_id << "\n";
 //                 std::cout << "  Exchange Order ID: " << leg.exchange_order_id << "\n";
 //                 std::cout << "  Exchange Modified Time: " << leg.exchange_modified_time << "\n";
@@ -3138,10 +3133,10 @@ int32_t HFTStrategyEngine::api_place_new_order_multi_leg(PlatformContext *ctx, u
             .token = leg.symbol_id,
             .side = (OrderSide)leg.side,
             .portfolio_id = static_cast<uint16_t>(pf_id),
-            .fill_price_sum = 0,
+            .last_fill_price = 0,
             .fill_qty_sum = 0,
             .ordered_price = static_cast<uint32_t>(leg.price),
-            .required_qty = static_cast<uint32_t>(leg.qty),
+            .ordered_qty = static_cast<uint32_t>(leg.qty),
             .oms_order_id = leg.oms_order_id,
             .exchange_order_id = 0,
             .exchange_modified_time = 0,
@@ -3176,7 +3171,7 @@ int32_t HFTStrategyEngine::api_place_modify_order(
     }
 
     // Check if no-op (dedup)
-    if (it->second.ordered_price == new_price && it->second.required_qty == new_qty)
+    if (it->second.ordered_price == new_price && it->second.ordered_qty == new_qty)
     {
         return -2; // No-op
     }
@@ -3264,7 +3259,7 @@ int32_t HFTStrategyEngine::api_get_open_orders(
         out_buf[count].token = leg_it->second.token;
         out_buf[count].side = (uint8_t)leg_it->second.side;
         out_buf[count].price = leg_it->second.ordered_price;
-        out_buf[count].qty = leg_it->second.required_qty;
+        out_buf[count].qty = leg_it->second.ordered_qty;
         out_buf[count].state = leg_it->second.order_state;
 
         count++;

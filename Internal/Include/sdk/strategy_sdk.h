@@ -82,7 +82,7 @@ typedef struct {
     int64_t     ordered_price;
     int32_t     ordered_qty;
     int32_t     filled_qty;
-    int64_t     avg_fill_price;
+    int64_t     last_fill_price;
 } __attribute__((packed)) OrderUpdate;
 
 typedef struct {

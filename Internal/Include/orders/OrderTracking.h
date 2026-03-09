@@ -13,10 +13,10 @@ struct StrategyLegData
     uint32_t token;
     OrderSide side;
     uint16_t portfolio_id;
-    uint32_t fill_price_sum = 0;
+    uint32_t last_fill_price = 0;
     uint32_t fill_qty_sum = 0;
     uint32_t ordered_price = 0;
-    uint32_t required_qty = 0;
+    uint32_t ordered_qty = 0;
     uint32_t oms_order_id;
     uint64_t exchange_order_id;
     uint64_t exchange_modified_time;
